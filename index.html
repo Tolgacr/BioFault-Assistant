@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Biomedical Equipment Fault Assistant</title>
+<style>
+  :root{
+    --bg:#eef2f5; --panel:#fff; --ink:#132430; --muted:#566b78; --line:#d3dee5;
+    --brand:#0b5f73; --brand-dark:#08313d; --accent:#12a3a8;
+    --ok:#1d7a4c; --warn:#9a6200; --crit:#b3261e; --info:#35607a;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  [hidden]{display:none!important}
+  header{background:var(--brand-dark);color:#fff;border-bottom:3px solid var(--accent)}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 16px}
+  header .wrap{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding-top:14px;padding-bottom:14px}
+  h1{font-size:1.2rem;margin:0}
+  header small{display:block;color:#a9cbd4;font-size:.8rem}
+  .status{display:flex;align-items:center;gap:8px;font:12px var(--mono);background:#ffffff14;padding:5px 10px;border-radius:20px}
+  .dot{width:9px;height:9px;border-radius:50%;background:#f0b429}
+  .status.ready .dot{background:#3ddc84}
+  .status.error .dot{background:#ff6b61}
+  .disclaimer{margin-top:14px;background:#fff6e0;border:1px solid #e9c46a;border-left:5px solid #c98a00;border-radius:6px;padding:10px 14px;font-size:.88rem}
+  main.wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:16px;padding-top:16px;padding-bottom:24px;align-items:start}
+  @media (max-width:860px){main.wrap{grid-template-columns:minmax(0,1fr)}}
+  .col{display:grid;gap:16px;min-width:0}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+  h2{margin:0 0 12px;font-size:.75rem;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+  .viewport{position:relative;aspect-ratio:1;max-height:440px;margin:0 auto;background:#0d1c24;border-radius:8px;overflow:hidden;display:grid;place-items:center;border:2px dashed transparent}
+  .viewport.drag{border-color:var(--accent)}
+  .viewport canvas{width:100%;height:100%;object-fit:contain}
+  .placeholder{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#9fbcc7;padding:24px}
+  .controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  button,.btn{font:600 .88rem system-ui,sans-serif;border:1px solid var(--brand);background:var(--brand);color:#fff;border-radius:6px;padding:9px 14px;cursor:pointer}
+  button.secondary,.btn.secondary{background:#fff;color:var(--brand)}
+  button:disabled,.btn.disabled{opacity:.45;cursor:not-allowed}
+  button:focus-visible,.btn:focus-within,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  .sr{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+  .hint{color:var(--muted);font-size:.82rem;margin:10px 0 0}
+  .alert{margin-top:12px;border:1px solid #efb4b0;background:#fdecea;color:#7d1a14;border-radius:6px;padding:10px 12px;font-size:.88rem}
+  .result{border-left:6px solid var(--line)}
+  .result[data-sev="ok"]{border-left-color:var(--ok)}
+  .result[data-sev="warn"]{border-left-color:var(--warn)}
+  .result[data-sev="crit"]{border-left-color:var(--crit)}
+  .result[data-sev="info"]{border-left-color:var(--info)}
+  .top{display:flex;justify-content:space-between;gap:12px;align-items:flex-end;flex-wrap:wrap}
+  .top-name{font-size:1.5rem;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+  .top-pct{font:700 2rem var(--mono)}
+  .badge{display:inline-block;margin-top:8px;font-size:.75rem;font-weight:700;border-radius:4px;padding:3px 8px;background:#e7eef2;color:var(--info)}
+  [data-sev="ok"] .badge{background:#e1f3e9;color:var(--ok)}
+  [data-sev="warn"] .badge{background:#fff0d1;color:var(--warn)}
+  [data-sev="crit"] .badge{background:#fde5e3;color:var(--crit)}
+  .bar-row{margin-bottom:10px}
+  .bar-head{display:flex;justify-content:space-between;gap:10px;font-size:.88rem}
+  .bar-head span:first-child{overflow-wrap:anywhere}
+  .bar-head span:last-child{font-family:var(--mono)}
+  .track{height:10px;background:#e4ecf0;border-radius:5px;overflow:hidden;margin-top:3px}
+  .fill{height:100%;width:0;background:#8fadba;transition:width .15s}
+  .bar-row.lead{font-weight:700}
+  .bar-row.lead .fill{background:var(--accent)}
+  .group h3{font-size:.9rem;margin:16px 0 6px;color:var(--brand)}
+  .group label{display:flex;gap:10px;padding:5px 0;cursor:pointer}
+  .group input{margin-top:4px;flex:none;width:16px;height:16px;accent-color:var(--brand)}
+  .group input:checked+span{color:var(--muted);text-decoration:line-through}
+  .escalate{margin-top:16px;border:1px solid var(--line);border-left:5px solid var(--crit);background:#f8fafb;border-radius:6px;padding:10px 14px}
+  .escalate h3{margin:0 0 4px;font-size:.9rem;color:var(--crit)}
+  .escalate p{margin:0}
+  .profile{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;font-size:.82rem;color:var(--muted)}
+  select,input[type=url]{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);max-width:100%}
+  details summary{cursor:pointer;font-weight:600;font-size:.88rem}
+  .url-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .url-row input{flex:1;min-width:200px}
+  footer.wrap{color:var(--muted);font-size:.8rem;padding-bottom:28px}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div>
+      <h1>Biomedical Equipment Fault Assistant</h1>
+      <small>Preliminary visual triage · Clinical engineering prototype</small>
+    </div>
+    <div id="status" class="status" role="status"><span class="dot"></span><span id="statusText">Loading libraries…</span></div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="disclaimer" role="note">
+    <strong>Educational prototype only.</strong> This is an assistant for preliminary visual checks. It does not replace certified clinical diagnostics, electrical safety testing, qualified biomedical personnel, or the manufacturer's official service manual. A confident prediction can still be wrong. If a device may be unsafe, remove it from patient use.
+  </div>
+  <div id="globalError" class="alert" role="alert" hidden></div>
+</div>
+
+<main class="wrap">
+  <div class="col">
+    <section>
+      <h2>Image input</h2>
+      <div id="viewport" class="viewport">
+        <canvas id="view" width="448" height="448" aria-label="Image being analysed"></canvas>
+        <div id="placeholder" class="placeholder">Start the camera, or upload / drop a photo of the equipment.</div>
+      </div>
+      <div class="controls">
+        <button id="camBtn" disabled>Start camera</button>
+        <label id="uploadLabel" class="btn secondary disabled">Upload image
+          <input id="file" class="sr" type="file" accept="image/*" disabled>
+        </label>
+        <button id="holdBtn" class="secondary" hidden>Hold result</button>
+        <button id="flipBtn" class="secondary" hidden>Switch camera</button>
+        <button id="mirrorBtn" class="secondary" hidden aria-pressed="false">Mirror</button>
+      </div>
+      <div id="inputError" class="alert" role="alert" hidden></div>
+      <p class="hint">Only the centre square is analysed, so keep the fault in the middle. Images are processed in your browser and are not uploaded. Do not capture patient identifiers.</p>
+    </section>
+
+    <section>
+      <details id="settings">
+        <summary>Model settings</summary>
+        <div class="url-row">
+          <label class="sr" for="modelUrl">Teachable Machine model URL</label>
+          <input id="modelUrl" type="url" value="https://teachablemachine.withgoogle.com/models/Wv6_pNyRb/">
+          <button id="loadBtn" class="secondary">Reload model</button>
+        </div>
+      </details>
+    </section>
+  </div>
+
+  <div class="col">
+    <section id="result" class="result" data-sev="">
+      <h2>Top prediction</h2>
+      <div class="top">
+        <div class="top-name" id="topName">Awaiting image</div>
+        <div class="top-pct" id="topPct">—</div>
+      </div>
+      <span class="badge" id="badge">No analysis yet</span>
+    </section>
+
+    <section>
+      <h2>Class confidence</h2>
+      <div id="bars"><p class="hint">Classes appear when the model has loaded.</p></div>
+    </section>
+
+    <section>
+      <h2>Troubleshooting checklist</h2>
+      <div id="checklist"><p class="hint">Analyse an image to see the steps for the predicted category.</p></div>
+    </section>
+  </div>
+</main>
+
+<footer class="wrap">Follow your facility's lockout, infection-control and incident-reporting procedures. Do not open enclosures or bypass fuses, alarms or interlocks.</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.5/dist/teachablemachine-image.min.js"></script>
+<script>
+"use strict";
+
+/* ===== Checklists =====
+   Each class label is matched to a profile by keyword (English or Turkish).
+   To force a mapping, add it here, e.g. { "Class 2": "cable" } */
+const EXACT_CLASS_MAP = {};
+const CONFIDENCE_THRESHOLD = 0.70;
+
+const PROFILES = {
+  normal: { title:"Normal / no visible fault", sev:"ok", badge:"No visible fault detected",
+    inspect:["Check housing, labels, display and accessories for damage the camera angle may hide.","Confirm the preventive maintenance and electrical safety stickers are in date.","Run the power-on self-test and watch for error codes or alarms."],
+    connect:["Confirm mains cord, accessories and patient cables are fully seated.","Verify the battery charges and the mains indicator is lit."],
+    escalate:"A normal-looking image does not prove the device works safely. Report any abnormal reading, alarm, smell, noise or user complaint to Clinical Engineering." },
+  cable: { title:"Cable, cord or lead damage", sev:"crit", badge:"Remove from use and check",
+    inspect:["Disconnect from the patient safely, then unplug by the plug body, never by the cord.","Look for cuts, exposed conductors, crushed sections, kinks or tape repairs.","Check strain reliefs, plug pins and insulation for cracks, melting or discoloration."],
+    connect:["Replace with a manufacturer-approved cable of the correct rating.","Inspect the mating socket for bent pins or heat marks.","After replacement, verify function and perform electrical safety testing where required."],
+    escalate:"Do not splice or tape the damaged cable. Tag it out, keep it for inspection and send a work order to Clinical Engineering. Report immediately if there was a shock, spark or patient involvement." },
+  connector: { title:"Loose or disconnected connection", sev:"warn", badge:"Check connections",
+    inspect:["Identify which port, lead or hose is unseated.","Look for bent or recessed pins, broken latches, debris or fluid in the port."],
+    connect:["Reseat each connector until it latches, matching keying and colour codes. Never force it.","Gently verify retention without pulling on the cable.","Repeat the self-test and confirm the related signal or alarm clears."],
+    escalate:"If the fault returns, the connector will not latch or pins are damaged, remove the device from service and contact Clinical Engineering." },
+  power: { title:"Power or battery fault", sev:"warn", badge:"Check power chain",
+    inspect:["Provide backup equipment or manual support first if the device is in clinical use.","Check mains, charging and battery indicators and any error code.","Look for battery swelling, leakage, heat or odour. If present, stop and isolate."],
+    connect:["Confirm the power cord and adapter are the approved type and fully seated.","Test the wall outlet with a suitable tester or known-good non-patient equipment.","Check that the battery is seated and its contacts are clean and dry."],
+    escalate:"Refer repeated shutdowns, blown fuses, tripped breakers, battery swelling or charging failure to Clinical Engineering. Do not replace internal fuses or batteries unless authorised." },
+  display: { title:"Display or error indication", sev:"warn", badge:"Record the code",
+    inspect:["Photograph or write down the exact error code, message and time (no patient data).","Check for a cracked screen, missing segments, lines, flicker or blank areas.","Do not rely on readings from a display that is partly unreadable."],
+    connect:["Confirm power and external monitor or module connections.","Restart once only, if clinically safe and the manual permits."],
+    escalate:"Send the code, device ID and event history to Clinical Engineering or the authorised service provider if the message persists or returns." },
+  sensor: { title:"Sensor, probe or electrode fault", sev:"warn", badge:"Verify accessory",
+    inspect:["Assess the patient directly; do not act on a suspect reading alone.","Check the sensor or probe for cracks, lens damage, residue, expiry or dried gel.","Confirm the accessory is compatible with this device model."],
+    connect:["Reseat the sensor at the device and along any extension cable.","Swap in a known-good accessory to isolate the fault.","Verify placement and skin contact according to the instructions for use."],
+    escalate:"If a known-good accessory does not restore the signal, or calibration fails, refer the device to Clinical Engineering." },
+  tubing: { title:"Tubing, leak or occlusion", sev:"crit", badge:"Check patient and circuit",
+    inspect:["Check the patient first and switch to backup support or therapy if needed.","Look for kinks, cracks, disconnections, fluid, condensation or closed clamps.","Check filters, seals and expiry dates on disposables."],
+    connect:["Trace the line end to end and confirm correct routing and orientation.","Replace damaged disposables; do not patch them.","Run the manufacturer's leak or occlusion test before reuse."],
+    escalate:"Persistent leak, pressure or occlusion alarms need Clinical Engineering. Keep the disposables if an adverse event may have occurred." },
+  physical: { title:"Physical damage", sev:"crit", badge:"Remove from use",
+    inspect:["Stop using the device and arrange a replacement.","Note cracks, broken parts, missing screws or covers, and signs of a drop or fluid entry.","Do not open the enclosure."],
+    connect:["Disconnect power if it can be done safely.","Keep damaged accessories with the device."],
+    escalate:"Tag as 'Do not use' and request inspection. Function and electrical safety testing are required before return to service." },
+  thermal: { title:"Burn, spill or corrosion", sev:"crit", badge:"Isolate immediately",
+    inspect:["If there is smoke, fire or heat, keep clear and follow the facility fire procedure.","Look for scorching, melting, rust, residue or liquid near ports and power parts.","Do not power on to 'test' it."],
+    connect:["Cut power at a safe point; do not touch wet or damaged plugs.","Do not reconnect the device or its accessories."],
+    escalate:"Report to Clinical Engineering immediately and file an incident report. Decontaminate only as infection-control and manufacturer guidance allow." },
+  unknown: { title:"Background / unrecognised", sev:"info", badge:"Retake the image",
+    inspect:["Centre the device or fault and fill most of the frame.","Use even lighting, reduce glare and hold the camera steady."],
+    connect:["No connection steps apply until the equipment is recognised."],
+    escalate:"If you can see or suspect a fault, do not wait for the model: remove the device from use and contact Clinical Engineering." },
+  generic: { title:"General fault check", sev:"warn", badge:"General checklist",
+    inspect:["Make sure the patient is safe and backup equipment is available.","Inspect housing, cables, connectors, display and accessories.","Record error codes, alarms and the circumstances of the fault."],
+    connect:["Check mains, battery, patient cables, sensors and tubing are correctly seated.","Swap suspect accessories with known-good, compatible ones."],
+    escalate:"If the cause is not obvious and safely correctable by a user, tag the device and contact Clinical Engineering or the authorised service provider." }
+};
+
+// Order matters: the first match wins.
+const KEYWORDS = [
+  ["unknown",   /background|unknown|no.?device|nothing|other|arka ?plan|bilinmeyen|diğer|boş/],
+  ["thermal",   /burn|melt|smoke|corro|rust|spill|liquid|yanık|yanmış|pas|korozyon|sıvı/],
+  ["cable",     /cable|cord|wire|fray|lead.?(damage|break)|kablo|kordon/],
+  ["connector", /loose|disconnect|unplug|connector|connection|socket|port|gevşek|bağlantı|takılı değil|çıkmış/],
+  ["power",     /power|battery|fuse|charg|güç|pil|batarya|sigorta|şarj/],
+  ["display",   /screen|display|error|code|monitor.?fault|ekran|hata/],
+  ["sensor",    /sensor|sensör|probe|prob|electrode|elektrot|transducer|spo2|cuff|manşon/],
+  ["tubing",    /tube|tubing|hose|leak|occlu|circuit|hortum|kaçak|tıkan/],
+  ["physical",  /damage|crack|broken|fractur|hasar|kırık|çatlak|bozuk/],
+  ["normal",    /normal|healthy|intact|working|ok\b|good|no.?fault|sağlam|arızasız|çalışıyor/]
+];
+
+function guessProfile(label){
+  if (EXACT_CLASS_MAP[label]) return EXACT_CLASS_MAP[label];
+  const s = label.toLocaleLowerCase(/[ışğİ]/.test(label) ? "tr" : "en").replace(/[_-]+/g," ");
+  // Negated faults such as "No Fault" or "No Damage" mean normal
+  if (/\b(no|without)\s+(visible\s+)?(fault|damage|error|defect)|not (damaged|broken|faulty)|hasarsız|arıza yok|hata yok/.test(s)) return "normal";
+  const hit = KEYWORDS.find(([key, re]) => {
+    // Short words must start at a word boundary ("pas" must not match "bypass")
+    const m = re.exec(s);
+    return m && (m.index === 0 || !/\p{L}/u.test(s[m.index-1]) || m[0].length > 4);
+  });
+  return hit ? hit[0] : "generic";
+}
+
+/* ===== State ===== */
+const $ = id => document.getElementById(id);
+const view = $("view"), ctx = view.getContext("2d");
+const video = document.createElement("video");
+video.muted = true; video.playsInline = true;
+
+let model = null, labels = [], modelUrl = "", loadId = 0;
+let stream = null, camId = 0, facing = "environment", mirrored = false, held = false;
+let smooth = null, hasImage = false, shownKey = "", topIndex = -1;
+const ticks = new Map(), overrides = new Map();
+
+function setStatus(text, cls=""){ $("statusText").textContent = text; $("status").className = "status " + cls; }
+function showError(id, msg){ const el = $(id); el.textContent = msg || ""; el.hidden = !msg; }
+function store(key, val){
+  try { if (val === undefined) return localStorage.getItem(key); localStorage.setItem(key, val); } catch(e) { return null; }
+}
+function setInputsEnabled(on){
+  $("camBtn").disabled = !on; $("file").disabled = !on;
+  $("uploadLabel").classList.toggle("disabled", !on);
+}
+function withTimeout(p, ms){
+  return Promise.race([p, new Promise((_,rej) => setTimeout(() => rej(new Error("Request timed out")), ms))]);
+}
+
+/* ===== Model ===== */
+async function loadModel(){
+  const id = ++loadId;
+  stopCamera(); model = null; setInputsEnabled(false); resetResults();
+  showError("globalError"); showError("inputError");
+
+  if (!window.tf || !window.tmImage){
+    setStatus("Libraries unavailable","error");
+    showError("globalError","TensorFlow.js or Teachable Machine could not be loaded from the CDN. Check your internet connection, content blocker or hospital firewall, then refresh the page.");
+    return;
+  }
+  setStatus("Loading model…");
+  try {
+    let url = $("modelUrl").value.trim();
+    if (!/^https?:\/\//i.test(url)) throw new Error("The URL must start with https://");
+    if (!url.endsWith("/")) url += "/";
+    const m = await withTimeout(tmImage.load(url + "model.json", url + "metadata.json"), 30000);
+    if (id !== loadId) return;
+    model = m; modelUrl = url; labels = m.getClassLabels();
+    overrides.clear(); ticks.clear();
+    labels.forEach(l => {
+      const saved = store("bfa:" + url + l);
+      if (saved && PROFILES[saved]) overrides.set(l, saved);
+    });
+    buildBars();
+    setInputsEnabled(true);
+    setStatus(`Model ready · ${labels.length} classes`,"ready");
+  } catch(err) {
+    if (id !== loadId) return;
+    console.error(err);
+    setStatus("Model failed to load","error");
+    showError("globalError",`The model could not be loaded (${err.message}). Check your internet connection and that the Teachable Machine model is shared and its URL is correct, then press "Reload model".`);
+    $("settings").open = true;
+  }
+}
+
+/* ===== Camera ===== */
+function cameraMessage(err){
+  const map = {
+    NotAllowedError:"Camera access was blocked. Allow the camera in your browser's site settings and try again, or upload an image instead.",
+    SecurityError:"The browser's security settings block the camera here. Open the page over https or localhost, or upload an image.",
+    NotFoundError:"No camera was found. Connect one or upload an image.",
+    NotReadableError:"The camera is in use by another application. Close it and try again, or upload an image.",
+    OverconstrainedError:"The requested camera is not available. Try again or upload an image."
+  };
+  return map[err.name] || `The camera could not start (${err.message}). You can upload an image instead.`;
+}
+
+async function startCamera(){
+  showError("inputError");
+  if (!navigator.mediaDevices?.getUserMedia){
+    showError("inputError","This browser or page address does not support camera access. Open the page over https or localhost, or upload an image.");
+    return;
+  }
+  stopCamera();
+  const id = ++camId;
+  $("camBtn").disabled = true;
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ ideal:facing } }, audio:false });
+    if (id !== camId){ s.getTracks().forEach(t => t.stop()); return; }
+    stream = s;
+    video.srcObject = s;
+    await video.play();
+    if (id !== camId) return;
+    // Teachable Machine mirrors webcam samples by default, so match that for front/desktop cameras
+    mirrored = s.getVideoTracks()[0].getSettings().facingMode !== "environment";
+    $("mirrorBtn").setAttribute("aria-pressed", mirrored);
+    held = false; smooth = null;
+    $("camBtn").textContent = "Stop camera";
+    $("holdBtn").textContent = "Hold result";
+    ["holdBtn","flipBtn","mirrorBtn"].forEach(b => $(b).hidden = false);
+    s.getVideoTracks()[0].onended = () => { stopCamera(); showError("inputError","The camera was disconnected."); };
+    cameraLoop(id);
+  } catch(err) {
+    if (id !== camId) return;
+    stopCamera(); showError("inputError", cameraMessage(err));
+  } finally {
+    $("camBtn").disabled = !model;
+  }
+}
+
+function stopCamera(){
+  camId++;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; video.srcObject = null;
+  $("camBtn").textContent = "Start camera";
+  ["holdBtn","flipBtn","mirrorBtn"].forEach(b => $(b).hidden = true);
+}
+
+function drawSquare(source, w, h, flip){
+  const side = Math.min(w, h);
+  ctx.save();
+  ctx.fillStyle = "#fff"; ctx.fillRect(0,0,view.width,view.height);
+  if (flip){ ctx.translate(view.width,0); ctx.scale(-1,1); }
+  ctx.drawImage(source, (w-side)/2, (h-side)/2, side, side, 0, 0, view.width, view.height);
+  ctx.restore();
+  hasImage = true; $("placeholder").hidden = true;
+}
+
+async function cameraLoop(id){
+  let last = 0;
+  while (id === camId){
+    const now = await new Promise(requestAnimationFrame);
+    if (id !== camId) return;
+    if (held || !video.videoWidth) continue;
+    drawSquare(video, video.videoWidth, video.videoHeight, mirrored);
+    if (now - last < 150) continue;
+    last = now;
+    try {
+      const preds = await model.predict(view);
+      if (id !== camId || held) continue;
+      // Exponential smoothing reduces flicker between frames
+      smooth = preds.map((p,i) => smooth ? smooth[i]*0.6 + p.probability*0.4 : p.probability);
+      render(smooth);
+    } catch(err) {
+      console.error(err);
+      stopCamera(); showError("inputError",`Classification failed: ${err.message}`);
+    }
+  }
+}
+
+/* ===== Upload ===== */
+let uploadId = 0;
+function handleFile(file){
+  if (!file || !model) return;
+  showError("inputError");
+  if (!file.type.startsWith("image/")){ showError("inputError","That file is not an image. Choose a JPG, PNG or WebP file."); return; }
+  stopCamera();
+  const id = ++uploadId, cam = camId;
+  const img = new Image(), src = URL.createObjectURL(file);
+  img.onload = async () => {
+    URL.revokeObjectURL(src);
+    if (id !== uploadId || cam !== camId) return;
+    drawSquare(img, img.naturalWidth, img.naturalHeight, false);
+    try {
+      const preds = await model.predict(view);
+      if (id !== uploadId || cam !== camId) return;
+      render(preds.map(p => p.probability));
+    } catch(err) {
+      console.error(err); showError("inputError",`Classification failed: ${err.message}`);
+    }
+  };
+  img.onerror = () => {
+    URL.revokeObjectURL(src);
+    showError("inputError","The image could not be read. It may be damaged or in an unsupported format such as HEIC.");
+  };
+  img.src = src;
+}
+
+/* ===== Rendering ===== */
+function el(tag, props={}, ...kids){
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...kids); return n;
+}
+
+function buildBars(){
+  $("bars").replaceChildren(...labels.map(l =>
+    el("div",{className:"bar-row"},
+      el("div",{className:"bar-head"}, el("span",{textContent:l}), el("span",{textContent:"—"})),
+      el("div",{className:"track"}, el("div",{className:"fill"})))));
+}
+
+function resetResults(){
+  smooth = null; shownKey = ""; topIndex = -1; hasImage = false;
+  ctx.clearRect(0,0,view.width,view.height);
+  $("placeholder").hidden = false;
+  $("result").dataset.sev = "";
+  $("topName").textContent = "Awaiting image";
+  $("topPct").textContent = "—";
+  $("badge").textContent = "No analysis yet";
+  $("bars").replaceChildren(el("p",{className:"hint",textContent:"Classes appear when the model has loaded."}));
+  $("checklist").replaceChildren(el("p",{className:"hint",textContent:"Analyse an image to see the steps for the predicted category."}));
+}
+
+function render(probs){
+  topIndex = probs.indexOf(Math.max(...probs));
+  const label = labels[topIndex], p = probs[topIndex];
+  const key = overrides.get(label) || guessProfile(label);
+  const profile = PROFILES[key];
+  const low = p < CONFIDENCE_THRESHOLD;
+
+  [...$("bars").children].forEach((row,i) => {
+    const pct = (probs[i]*100).toFixed(1) + "%";
+    row.classList.toggle("lead", i === topIndex);
+    row.querySelector(".bar-head span:last-child").textContent = pct;
+    row.querySelector(".fill").style.width = pct;
+  });
+
+  $("result").dataset.sev = low ? "info" : profile.sev;
+  $("topName").textContent = label;
+  $("topPct").textContent = (p*100).toFixed(1) + "%";
+  $("badge").textContent = low ? "Low confidence: inconclusive, retake and verify manually" : profile.badge;
+
+  // Rebuild only when the class or profile changes, so ticked boxes are not lost
+  if (shownKey !== label + "|" + key){ shownKey = label + "|" + key; renderChecklist(label, key); }
+}
+
+function renderChecklist(label, key){
+  const profile = PROFILES[key];
+  const group = (title, items, prefix) => el("div",{className:"group"},
+    el("h3",{textContent:title}),
+    ...items.map((text,i) => {
+      const tickId = `${label}|${key}|${prefix}${i}`;
+      const box = el("input",{type:"checkbox", checked:ticks.get(tickId) || false});
+      box.onchange = () => ticks.set(tickId, box.checked);
+      return el("label",{}, box, el("span",{textContent:text}));
+    }));
+
+  const select = el("select",{id:"profileSelect"},
+    ...Object.entries(PROFILES).map(([k,v]) => el("option",{value:k, textContent:v.title, selected:k === key})));
+  select.onchange = () => {
+    overrides.set(label, select.value);
+    store("bfa:" + modelUrl + label, select.value);
+    shownKey = label + "|" + select.value;
+    renderChecklist(label, select.value);
+    const p = PROFILES[select.value];
+    if ($("badge").textContent.startsWith("Low confidence")) return;
+    $("result").dataset.sev = p.sev; $("badge").textContent = p.badge;
+  };
+
+  $("checklist").replaceChildren(
+    el("strong",{textContent:`${label}: ${profile.title}`}),
+    group("1. Inspection steps", profile.inspect, "i"),
+    group("2. Connection checks", profile.connect, "c"),
+    el("div",{className:"escalate"},
+      el("h3",{textContent:"3. Escalation: Clinical Engineering / Service"}),
+      el("p",{textContent:profile.escalate})),
+    el("div",{className:"profile"},
+      el("label",{htmlFor:"profileSelect", textContent:"Wrong checklist for this class?"}), select));
+}
+
+/* ===== Events ===== */
+$("camBtn").onclick = () => stream ? stopCamera() : startCamera();
+$("holdBtn").onclick = () => { held = !held; $("holdBtn").textContent = held ? "Resume live" : "Hold result"; };
+$("flipBtn").onclick = () => { facing = facing === "environment" ? "user" : "environment"; startCamera(); };
+$("mirrorBtn").onclick = () => { mirrored = !mirrored; smooth = null; $("mirrorBtn").setAttribute("aria-pressed", mirrored); };
+$("file").onchange = e => { handleFile(e.target.files[0]); e.target.value = ""; };
+$("loadBtn").onclick = loadModel;
+
+const viewport = $("viewport");
+["dragenter","dragover"].forEach(t => viewport.addEventListener(t, e => { e.preventDefault(); viewport.classList.add("drag"); }));
+["dragleave","drop"].forEach(t => viewport.addEventListener(t, e => { e.preventDefault(); viewport.classList.remove("drag"); }));
+viewport.addEventListener("drop", e => handleFile(e.dataTransfer.files[0]));
+window.addEventListener("pagehide", stopCamera);
+
+loadModel();
+</script>
+</body>
+</html>
